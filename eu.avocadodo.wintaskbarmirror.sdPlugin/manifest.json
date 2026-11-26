@@ -41,23 +41,6 @@
       "PropertyInspectorPath": "pi/slot.html"
     },
     {
-      "UUID": "eu.avocadodo.wintaskbarmirror.recent",
-      "Name": "Recent app",
-      "Tooltip": "Shows a recently used app (1 = previous app, like Alt+Tab). Press to switch to it.",
-      "Icon": "imgs/recent",
-      "Controllers": [
-        "Keypad"
-      ],
-      "SupportedInMultiActions": false,
-      "States": [
-        {
-          "Image": "imgs/key",
-          "ShowTitle": false
-        }
-      ],
-      "PropertyInspectorPath": "pi/recent.html"
-    },
-    {
       "UUID": "eu.avocadodo.wintaskbarmirror.cycle",
       "Name": "Next / previous app",
       "Tooltip": "Switches to the next or previous app on the taskbar.",

@@ -5,7 +5,6 @@ Mirrors your Windows taskbar on Stream Deck: every running app gets a key with i
 ## Actions
 
 - **Open app slot**: shows the Nth app on the taskbar (setting *Slot*, empty = by key position). Press to focus it; press again to cycle through its windows.
-- **Recent app**: shows a recently used app (setting *Recent*: 1 = the app you used before the current one, like Alt+Tab). Press to switch to it.
 - **Next / previous app**: switches to the next or previous taskbar app, starting from the active app.
 
 ## Requirements
@@ -16,14 +15,15 @@ Mirrors your Windows taskbar on Stream Deck: every running app gets a key with i
 
 ## Develop (WSL)
 
-The repo lives in WSL; Stream Deck loads plugins from Windows. `./deploy.sh` copies the plugin to `%APPDATA%\Elgato\StreamDeck\Plugins`. Restart Stream Deck afterwards.
+The repo lives in WSL; Stream Deck loads plugins from Windows. `./deploy.sh` copies the plugin to `%APPDATA%\Elgato\StreamDeck\Plugins\<UUID>.sdPlugin`. Restart Stream Deck afterwards.
 
 ## Package
 
 ```bash
-streamdeck validate eu.avocadodo.wintaskbarmirror.sdPlugin
-streamdeck pack eu.avocadodo.wintaskbarmirror.sdPlugin --output dist --force
+./pack.sh
 ```
+
+Validates the plugin and writes the `.streamDeckPlugin` file to `dist/`. The folder is temporarily named after the UUID in `manifest.json`, so the same script works for the Plus edition.
 
 ## Extensions
 

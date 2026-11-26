@@ -14,13 +14,10 @@ fs.mkdirSync(path.dirname(LOG), { recursive: true });
 try { if (fs.statSync(LOG).size > 1024 * 1024) fs.renameSync(LOG, LOG + ".1"); } catch {}
 const log = (m) => { try { fs.appendFileSync(LOG, `${new Date().toISOString()} ${m}\n`); } catch {} };
 
-// Acties: "slot" = N-de app op de taakbalk, "recent" = N-de laatst gebruikte app (1 = vorige app, zoals Alt+Tab),
-// "cycle" = volgende/vorige app op de taakbalk.
-const ACTIONS = {
-  "eu.avocadodo.wintaskbarmirror.slot": "slot",
-  "eu.avocadodo.wintaskbarmirror.recent": "recent",
-  "eu.avocadodo.wintaskbarmirror.cycle": "cycle",
-};
+// Acties: "slot" = N-de app op de taakbalk, "cycle" = volgende/vorige app op de taakbalk.
+// De plugin-UUID komt uit manifest.json, zodat de Plus-editie (andere UUID) dezelfde code gebruikt.
+const PLUGIN = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8")).UUID;
+const ACTIONS = { [`${PLUGIN}.slot`]: "slot", [`${PLUGIN}.cycle`]: "cycle" };
 const svg = (body) => "data:image/svg+xml;charset=utf8," + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="#15161c"/>${body}</svg>`);
 const ARROW = {
@@ -31,9 +28,10 @@ let EMPTY = "data:image/svg+xml;charset=utf8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="#15161c"/></svg>');
 
 // Uitbreidingen (bv. de Plus-editie): bin/plus/index.js exporteert optioneel een functie die deze api krijgt.
-// Hooks: keyDown/keyUp (return true = standaardgedrag overslaan), helperMessage (onbekende helper-berichten),
-// apps (krijgt de app-lijst, mag een aangepaste lijst teruggeven).
-const hooks = { keyDown: [], keyUp: [], helperMessage: [], apps: [] };
+// Hooks: event (elk bericht van Stream Deck, ook voor eigen acties; return true = afgehandeld),
+// keyDown/keyUp (return true = standaardgedrag overslaan), helperMessage (onbekende helper-berichten),
+// apps (krijgt de app-lijst, mag een aangepaste lijst teruggeven), render (na elke update van de knoppen).
+const hooks = { event: [], keyDown: [], keyUp: [], helperMessage: [], apps: [], render: [] };
 function runHooks(name, ...a) {
   let handled = false;
   for (const fn of hooks[name]) { try { if (fn(...a) === true) handled = true; } catch (e) { log(`ext ${name}: ${e.message}`); } }
@@ -63,8 +61,7 @@ function orderedKeys(kind) {
 
 function render() {
   // Knop met slot N toont app N; knoppen zonder slot vullen op positie.
-  const byId = new Map(apps.map((a) => [a.id, a]));
-  const lists = { slot: apps, recent: recent.map((id) => byId.get(id)).filter(Boolean) };
+  const lists = { slot: apps };
   // Volgende/vorige-knoppen: vaste pijl, richting uit de instellingen.
   for (const [ctx, k] of keys) {
     if (k.kind !== "cycle") continue;
@@ -84,10 +81,12 @@ function render() {
       }
     });
   }
+  runHooks("render");
 }
 
 ws.onmessage = (ev) => {
   const m = JSON.parse(ev.data);
+  if (runHooks("event", m)) return;
   const kind = ACTIONS[m.action];
   if (!kind) return;
   if (m.event === "willAppear") {
@@ -160,8 +159,8 @@ if (fs.existsSync(EXT)) {
   try {
     require(EXT)({
       on: (name, fn) => { if (!hooks[name]) throw new Error(`unknown hook ${name}`); hooks[name].push(fn); },
-      send, helperSend, log, render,
-      keys, getApps: () => apps,
+      plugin: PLUGIN, send, helperSend, log, render, svg, arrow: ARROW,
+      keys, getApps: () => apps, getRecent: () => recent, getActive: () => active, getEmpty: () => EMPTY,
     });
     log("extension loaded");
   } catch (e) { log("extension failed: " + e.message); }
