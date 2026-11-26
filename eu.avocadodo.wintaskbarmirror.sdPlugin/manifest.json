@@ -1,0 +1,78 @@
+{
+  "Name": "Win Taskbar Mirror",
+  "Version": "1.0.0.0",
+  "Author": "Thomas de Haar",
+  "Description": "Mirrors your Windows taskbar on Stream Deck: every running app gets a key with its own icon, in taskbar order. Press a key to switch to that app; the active app is highlighted.",
+  "UUID": "eu.avocadodo.wintaskbarmirror",
+  "Icon": "imgs/plugin",
+  "Category": "Win Taskbar Mirror",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24",
+    "Debug": "disabled"
+  },
+  "Actions": [
+    {
+      "UUID": "eu.avocadodo.wintaskbarmirror.slot",
+      "Name": "Open app slot",
+      "Tooltip": "Shows the Nth running taskbar app. Press to focus it.",
+      "Icon": "imgs/action",
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ],
+      "PropertyInspectorPath": "pi/slot.html"
+    },
+    {
+      "UUID": "eu.avocadodo.wintaskbarmirror.recent",
+      "Name": "Recent app",
+      "Tooltip": "Shows a recently used app (1 = previous app, like Alt+Tab). Press to switch to it.",
+      "Icon": "imgs/recent",
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ],
+      "PropertyInspectorPath": "pi/recent.html"
+    },
+    {
+      "UUID": "eu.avocadodo.wintaskbarmirror.cycle",
+      "Name": "Next / previous app",
+      "Tooltip": "Switches to the next or previous app on the taskbar.",
+      "Icon": "imgs/cycle",
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": true,
+      "States": [
+        {
+          "Image": "imgs/cycle-key",
+          "ShowTitle": false
+        }
+      ],
+      "PropertyInspectorPath": "pi/cycle.html"
+    }
+  ]
+}

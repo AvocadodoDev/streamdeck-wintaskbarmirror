@@ -1,6 +1,6 @@
-# Open apps helper voor de Stream Deck plugin eu.avocadodo.openapps.
+# Helper voor de Stream Deck plugin Win Taskbar Mirror (eu.avocadodo.wintaskbarmirror).
 # Leest de taakbalk (volgorde + AppId) via UI Automation, koppelt vensters, en schrijft JSON-regels naar stdout.
-# Commando's op stdin: "focus <appid>", plus commando's die een uitbreiding (plus\helper-plus.ps1) registreert.
+# Stuurt de apps in taakbalkvolgorde plus "recent" (laatst gebruikt eerst). Commando's op stdin: "focus <appid>", plus commando's die een uitbreiding (plus\helper-plus.ps1) registreert.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -438,6 +438,7 @@ $lastSig = ''
 $script:emptyRuns = 0
 $script:emptyImg = [OA]::RenderEmpty()
 $lastMap = $null
+$script:mru = @()   # app-id's, laatst actief eerst (voor de actie "Recent app")
 $tick = 0
 while ($true) {
   try {
@@ -495,13 +496,19 @@ while ($true) {
     $active = ''
     foreach ($k in $map.Keys) { foreach ($w in $map[$k]) { if ($w.H -eq $fg) { $active = $k } } }
 
-    $sig = (($apps | ForEach-Object Id) -join '|') + '#' + $active
+    # Laatst gebruikte apps bijhouden; apps die we nog niet actief zagen komen erachter in taakbalkvolgorde.
+    $ids = @($apps | ForEach-Object Id)
+    if ($active -and $script:mru.Count -and $script:mru[0] -eq $active) { } elseif ($active) { $script:mru = @($active) + @($script:mru | Where-Object { $_ -ne $active }) }
+    $script:mru = @($script:mru | Where-Object { $ids -contains $_ })
+    $recentIds = @($script:mru | Where-Object { $_ -ne $active }) + @($ids | Where-Object { $_ -ne $active -and $script:mru -notcontains $_ })
+
+    $sig = ($ids -join '|') + '#' + $active + '#' + ($recentIds -join '|')
     if ($sig -ne $lastSig) {
       $out = foreach ($a in $apps) {
         $ic = Get-AppIcon $a @($map[$a.Id])
         @{ id = $a.Id; name = $a.Name; n = @($map[$a.Id]).Count; img = $(if ($a.Id -eq $active) { $ic.active } else { $ic.normal }) }
       }
-      Send @{ type = 'state'; active = $active; empty = $script:emptyImg; apps = @($out) }
+      Send @{ type = 'state'; active = $active; empty = $script:emptyImg; apps = @($out); recent = @($recentIds) }
       $lastSig = $sig
     }
   } catch {
