@@ -27,6 +27,7 @@ The plugin loads optional extensions (used by the Plus edition). Without them it
 
 - `bin/plus/index.js`: exports `(api) => { ... }`. `api.on(hook, fn)` with hooks `keyDown` / `keyUp` (return `true` to skip the default focus), `apps` (return a changed app list) and `helperMessage` (unknown messages from the helper). Also available: `send`, `helperSend`, `log`, `render`, `keys`, `getApps`.
 - `bin/plus/helper-plus.ps1`: dot-sourced by `apps-helper.ps1`. Register commands with `$script:ExtCommands['name'] = { param($arg, $map) ... }` and app-list hooks with `$script:ExtStateHooks += { param($apps, $map, $wins) @{ Apps = $apps; Map = $map } }`.
+- Icon hook: `$script:ExtIconHooks += { param($app, $wins) @{ Bmp = $bitmap; NoCache = $false; Refresh = $false } }` lets an extension supply its own key icon.
 
 ## License
 

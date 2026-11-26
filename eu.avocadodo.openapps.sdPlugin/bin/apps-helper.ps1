@@ -135,50 +135,6 @@ public static class OA {
     } catch { return null; }
   }
 
-  // Gemiddelde kleur (HSV) van de verzadigde pixels in een stuk scherm, bv. een taakbalkknop.
-  // Geeft null als er te weinig kleur te zien is.
-  public static float[] ScreenColor(int x, int y, int w, int h) {
-    try {
-      using (var b = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
-        using (var g = Graphics.FromImage(b)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h));
-        double sx = 0, sy = 0, ss = 0, sv = 0; int n = 0;
-        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
-          var c = b.GetPixel(i, j);
-          float hh = c.GetHue(), sat, val; HSV(c, out sat, out val);
-          if (sat < 0.45f || val < 0.25f) continue;
-          sx += Math.Cos(hh * Math.PI / 180); sy += Math.Sin(hh * Math.PI / 180); ss += sat; sv += val; n++;
-        }
-        if (n < 20) return null;
-        double hue = Math.Atan2(sy, sx) * 180 / Math.PI; if (hue < 0) hue += 360;
-        return new float[] { (float)hue, (float)(ss / n), (float)(sv / n) };
-      }
-    } catch { return null; }
-  }
-
-  static void HSV(Color c, out float s, out float v) {
-    float max = Math.Max(c.R, Math.Max(c.G, c.B)) / 255f, min = Math.Min(c.R, Math.Min(c.G, c.B)) / 255f;
-    v = max; s = max == 0 ? 0 : (max - min) / max;
-  }
-
-  static Color FromHSV(float h, float s, float v, int a) {
-    h = ((h % 360) + 360) % 360; int hi = (int)(h / 60) % 6; float f = h / 60 - (int)(h / 60);
-    float p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s); float r, g, b;
-    switch (hi) { case 0: r = v; g = t; b = p; break; case 1: r = q; g = v; b = p; break; case 2: r = p; g = v; b = t; break;
-                  case 3: r = p; g = q; b = v; break; case 4: r = t; g = p; b = v; break; default: r = v; g = p; b = q; break; }
-    return Color.FromArgb(a, (int)(r * 255), (int)(g * 255), (int)(b * 255));
-  }
-
-  // Verzadigde delen (de oranje Brave-leeuw) omkleuren naar de profielkleur; wit blijft wit.
-  public static Bitmap Recolor(Bitmap src, float[] col) {
-    var r = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
-    for (int y = 0; y < src.Height; y++) for (int x = 0; x < src.Width; x++) {
-      var c = src.GetPixel(x, y); float s, v; HSV(c, out s, out v);
-      if (c.A == 0 || s < 0.3f) { r.SetPixel(x, y, c); continue; }
-      r.SetPixel(x, y, FromHSV(col[0], Math.Min(1f, col[1]), Math.Min(1f, v * col[2] / 0.95f), c.A));
-    }
-    return r;
-  }
-
   public static IntPtr Foreground() {
     IntPtr h = GetForegroundWindow();
     if (h == IntPtr.Zero) return h;
@@ -431,23 +387,23 @@ function Get-Mapping($apps, $wins) {
 }
 
 $iconCache = @{}
-$script:profIds = @{}
+$script:refreshIds = @{}   # iconen die een uitbreiding periodiek wil verversen
 function Get-AppIcon($app, $wins) {
   if ($iconCache.ContainsKey($app.Id)) { return $iconCache[$app.Id] }
-  # Eerst het venstericoon dat de taakbalk ook gebruikt (Brave-profielen), dan AppsFolder, dan exe.
+  # Eerst een icoon van een uitbreiding, dan het venstericoon dat de taakbalk ook gebruikt (bv. browserprofielen),
+  # dan AppsFolder, dan exe.
   $bmp = $null
   $noCache = $false
-  # Chromium-profielen (Brave): de taakbalk toont een leeuw in de profielkleur. Die kleur lezen we van de
-  # taakbalkknop af en we kleuren het scherpe exe-icoon daarmee in.
-  $prof = $wins | Where-Object { $_.RelaunchIcon -match 'Google Profile.ico' } | Select-Object -First 1
-  if ($prof) {
-    $r = $app.Rect
-    $vis = $r -and [OA]::OnScreen($r.X, $r.Y, $r.Width, $r.Height)
-    $col = if ($vis) { [OA]::ScreenColor([int]$r.X + 8, [int]$r.Y + 8, [int]$r.Width - 16, [int]$r.Height - 20) }
-    $base = [OA]::ShellIcon($prof.Exe, 256)
-    if ($base -and $col) { $bmp = [OA]::Recolor($base, $col); $base.Dispose() }
-    if (-not $col -and $vis) { $noCache = $true }   # knop zichtbaar maar kleur mislukt: straks opnieuw proberen
-    elseif ($base) { $base.Dispose() }
+  # Uitbreiding geeft @{ Bmp = <Bitmap of $null>; NoCache = $true (straks opnieuw); Refresh = $true (elke 30 s verversen) }
+  foreach ($h in $script:ExtIconHooks) {
+    try {
+      $r = & $h $app $wins
+      if ($r) {
+        if ($r.NoCache) { $noCache = $true }
+        if ($r.Refresh) { $script:refreshIds[$app.Id] = $true }
+        if ($r.Bmp) { $bmp = $r.Bmp; break }
+      }
+    } catch { Send @{ type = 'error'; message = "ext icon: $_" } }
   }
   if (-not $bmp) { foreach ($w in $wins) { if ($w.RelaunchIcon) { $bmp = [OA]::ResourceIcon($w.RelaunchIcon); if ($bmp) { break } } } }
   if (-not $bmp) { $bmp = [OA]::ShellIcon("shell:AppsFolder\$($app.Id)", 256) }
@@ -456,7 +412,6 @@ function Get-AppIcon($app, $wins) {
   $label = ''   # alleen icoon, geen tekst
   $entry = @{ normal = [OA]::Render($bmp, $false, $label); active = [OA]::Render($bmp, $true, $label) }
   if ($bmp) { $bmp.Dispose() }
-  if ($prof) { $script:profIds[$app.Id] = $true }
   if ($noCache) { $script:needRetry = $true } else { $iconCache[$app.Id] = $entry }
   $entry
 }
@@ -466,8 +421,10 @@ function Send($obj) { [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress 
 # Uitbreidingen (bv. de Plus-editie): plus\helper-plus.ps1 wordt ge-dot-sourced als het bestaat en kan
 #  - commando's toevoegen:  $script:ExtCommands['close'] = { param($arg, $map) ... }
 #  - de app-lijst aanpassen: $script:ExtStateHooks += { param($apps, $map, $wins) @{ Apps = $apps; Map = $map } }
+#  - een eigen icoon leveren: $script:ExtIconHooks += { param($app, $wins) @{ Bmp = $bitmap; NoCache = $false; Refresh = $false } }
 $script:ExtCommands = @{}
 $script:ExtStateHooks = @()
+$script:ExtIconHooks = @()
 $extFile = Join-Path $PSScriptRoot 'plus\helper-plus.ps1'
 if (Test-Path $extFile) {
   try { . $extFile; Send @{ type = 'error'; message = 'extension loaded' } }
@@ -510,9 +467,9 @@ while ($true) {
     }
 
     if (($tick++ % 60) -eq 0) { [OA]::ResetCache() }
-    # Brave-kleur mislukt of mogelijk tijdens een animatie gelezen: na 2 s opnieuw, en elke 30 s ververst
+    # Icoon van een uitbreiding mislukt: na 2 s opnieuw; iconen met Refresh elke 30 s verversen
     if ($script:needRetry -and ($tick % 5) -eq 0) { $script:needRetry = $false; $lastSig = '' }
-    if (($tick % 75) -eq 0 -and $script:mode -eq 'uia') { foreach ($k in @($script:profIds.Keys)) { $iconCache.Remove($k) }; $lastSig = '' }
+    if (($tick % 75) -eq 0 -and $script:mode -eq 'uia') { foreach ($k in @($script:refreshIds.Keys)) { $iconCache.Remove($k) }; $lastSig = '' }
     $apps = @(Get-TaskbarApps)
     if (-not $apps.Count) { $script:tray = $null; $apps = @(Get-TaskbarApps) }
     $wins = [OA]::Windows()
