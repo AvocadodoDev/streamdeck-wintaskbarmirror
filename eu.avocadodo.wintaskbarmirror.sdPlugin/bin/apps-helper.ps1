@@ -40,6 +40,8 @@ public static class OA {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")] static extern IntPtr GetClassLongPtr(IntPtr h, int i);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
@@ -135,6 +137,31 @@ public static class OA {
     } catch { return null; }
   }
 
+  // Het icoon dat het venster zelf toont (zoals de taakbalk): WM_GETICON groot, dan klein, dan het klasse-icoon.
+  // Apps als Brave/Chrome/Edge zetten hier per profiel een eigen icoon (bv. de leeuw in de themakleur).
+  public static Bitmap WindowIcon(IntPtr h) {
+    IntPtr hi = IntPtr.Zero, r;
+    foreach (int t in new[] { 1, 2, 0 }) {   // ICON_BIG, ICON_SMALL2, ICON_SMALL
+      if (SendMessageTimeout(h, 0x7F, (IntPtr)t, IntPtr.Zero, 0x2 /*ABORTIFHUNG*/, 100, out r) != IntPtr.Zero && r != IntPtr.Zero) { hi = r; break; }
+    }
+    if (hi == IntPtr.Zero) hi = GetClassLongPtr(h, -14);   // GCLP_HICON
+    if (hi == IntPtr.Zero) return null;
+    try { using (var ic = Icon.FromHandle(hi)) return Trim(ic.ToBitmap()); } catch { return null; }
+  }
+
+  // Lijken twee iconen op elkaar? Beide naar 16x16 en de gemiddelde kleurafwijking vergelijken.
+  public static bool SameIcon(Bitmap a, Bitmap b) {
+    using (var sa = new Bitmap(a, 16, 16)) using (var sb = new Bitmap(b, 16, 16)) {
+      double d = 0;
+      for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+        Color ca = sa.GetPixel(x, y), cb = sb.GetPixel(x, y);
+        float wa = ca.A / 255f, wb = cb.A / 255f;
+        d += Math.Abs(ca.R * wa - cb.R * wb) + Math.Abs(ca.G * wa - cb.G * wb) + Math.Abs(ca.B * wa - cb.B * wb);
+      }
+      return d / (16 * 16 * 3) < 18;
+    }
+  }
+
   public static IntPtr Foreground() {
     IntPtr h = GetForegroundWindow();
     if (h == IntPtr.Zero) return h;
@@ -203,8 +230,8 @@ public static class OA {
   }
 
   // Knopbeeld 288x288 in "taakbalk"-stijl: grijs vlak (duidelijk anders dan de zwarte rij erboven),
-  // indicatorstreepje onderaan zoals de Windows-taakbalk. active = paars->cyaan met witte rand en breed streepje.
-  // icon == null && empty = leeg slot: donkerder grijs met stippelrand en een leeg streepje.
+  // indicatorstreepje onderaan zoals de Windows-taakbalk. active = zelfde grijze tegel, alleen een breed wit streepje.
+  // icon == null && empty = leeg slot: alleen een donker streepje op de zwarte achtergrond.
   const int S = 288;
   static Bitmap Base(bool active, bool empty) {
     var bmp = new Bitmap(S, S, PixelFormat.Format32bppArgb);
@@ -215,10 +242,7 @@ public static class OA {
     g.Clear(Color.FromArgb(255, 0x15, 0x16, 0x1c));
     var rect = new RectangleF(6, 6, S - 12, S - 12);
     using (var path = Round(rect, 40)) {
-      if (active) {
-        using (var br = new LinearGradientBrush(new PointF(0, 0), new PointF(S, S), Color.FromArgb(255, 0x7c, 0x3a, 0xed), Color.FromArgb(255, 0x22, 0xd3, 0xee)))
-        using (var pen = new Pen(Color.White, 10)) { g.FillPath(br, path); g.DrawPath(pen, path); }
-      } else if (empty) {
+      if (empty && !active) {
         // leeg slot: alleen het streepje op de zwarte achtergrond
       } else {
         using (var br = new LinearGradientBrush(new PointF(0, 0), new PointF(0, S), Color.FromArgb(255, 0x32, 0x34, 0x40), Color.FromArgb(255, 0x25, 0x27, 0x30)))
@@ -267,7 +291,8 @@ function Get-TaskbarApps {
     $c = $b.Current
     [void]$script:allIds.Add(($c.AutomationId -replace '^Appid:\s*', ''))
     # Alleen draaiende apps; vastgemaakte zonder venster hebben geen "running window".
-    if ($c.Name -notmatch '^(.*) - (\d+) running windows?$') { continue }
+    # Windows 11 meldt soms ook groepen: "Terminal - 1 running window and 1 group".
+    if ($c.Name -notmatch '^(.*) - (\d+) running windows?( and \d+ groups?)?$') { continue }
     [pscustomobject]@{ Id = ($c.AutomationId -replace '^Appid:\s*', ''); Name = $Matches[1]; Count = [int]$Matches[2]; Rect = $c.BoundingRectangle }
   }
 }
@@ -390,8 +415,8 @@ $iconCache = @{}
 $script:refreshIds = @{}   # iconen die een uitbreiding periodiek wil verversen
 function Get-AppIcon($app, $wins) {
   if ($iconCache.ContainsKey($app.Id)) { return $iconCache[$app.Id] }
-  # Eerst een icoon van een uitbreiding, dan het venstericoon dat de taakbalk ook gebruikt (bv. browserprofielen),
-  # dan AppsFolder, dan exe.
+  # Eerst een icoon van een uitbreiding, dan een afwijkend venstericoon (zoals de taakbalk het toont),
+  # dan het relaunch-icoon, dan AppsFolder, dan exe.
   $bmp = $null
   $noCache = $false
   # Uitbreiding geeft @{ Bmp = <Bitmap of $null>; NoCache = $true (straks opnieuw); Refresh = $true (elke 30 s verversen) }
@@ -404,6 +429,19 @@ function Get-AppIcon($app, $wins) {
         if ($r.Bmp) { $bmp = $r.Bmp; break }
       }
     } catch { Send @{ type = 'error'; message = "ext icon: $_" } }
+  }
+  # Wijkt het venstericoon af van het standaard exe-icoon (bv. browserprofielen, web-apps), dan dat tonen.
+  # Verkenner niet: die vensters tonen het icoon van de map, de taakbalk toont het Verkenner-icoon.
+  if (-not $bmp) {
+    $w0 = @($wins | Where-Object { $_ -and $_.Exe -and $_.Exe -notmatch '\\explorer\.exe$' }) | Select-Object -First 1
+    if ($w0) {
+      $wi = [OA]::WindowIcon($w0.H)
+      if ($wi) {
+        $ei = [OA]::ShellIcon($w0.Exe, 48)
+        if (-not $ei -or -not [OA]::SameIcon($wi, $ei)) { $bmp = $wi; $script:refreshIds[$app.Id] = $true } else { $wi.Dispose() }
+        if ($ei) { $ei.Dispose() }
+      }
+    }
   }
   if (-not $bmp) { foreach ($w in $wins) { if ($w.RelaunchIcon) { $bmp = [OA]::ResourceIcon($w.RelaunchIcon); if ($bmp) { break } } } }
   if (-not $bmp) { $bmp = [OA]::ShellIcon("shell:AppsFolder\$($app.Id)", 256) }
