@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: "Segoe UI", sans-serif; font-size: 9pt; color: #d8d8d8; background: #2d2d2d; margin: 0; padding: 8px 12px; }
+  label { display: inline-block; width: 90px; color: #969696; }
+  input { width: 60px; background: #3d3d3d; color: #d8d8d8; border: none; padding: 4px; }
+  p { color: #969696; line-height: 1.4; }
+</style>
+</head>
+<body>
+  <div><label for="slot">Slot</label><input id="slot" type="number" min="1" max="32" placeholder="auto"></div>
+  <p>Slot 1 shows the first running app on the taskbar, slot 2 the second, and so on. Leave empty to order by key position.</p>
+<script>
+  let ws, uuid;
+  function connectElgatoStreamDeckSocket(port, inUUID, registerEvent, info, actionInfo) {
+    uuid = inUUID;
+    const settings = (JSON.parse(actionInfo).payload || {}).settings || {};
+    const el = document.getElementById("slot");
+    el.value = settings.slot ?? "";
+    ws = new WebSocket("ws://127.0.0.1:" + port);
+    ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid }));
+    el.addEventListener("change", () => {
+      ws.send(JSON.stringify({ event: "setSettings", context: uuid, payload: { slot: el.value === "" ? undefined : Number(el.value) } }));
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Lokale logs en backups
+logs/
+*.log
+*.log.*
+*.bak*
+*.tmp
+
+# Build-output van streamdeck pack
+dist/
+*.streamDeckPlugin
+
+# Node / editor
+node_modules/
+.vscode/
+.env*
+Thumbs.db

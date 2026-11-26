@@ -1,0 +1,5 @@
+# Niet meeleveren in .streamDeckPlugin
+logs/
+*.bak*
+*.tmp
+_repo-root/
