@@ -1,6 +1,6 @@
 # Open apps helper voor de Stream Deck plugin eu.avocadodo.openapps.
 # Leest de taakbalk (volgorde + AppId) via UI Automation, koppelt vensters, en schrijft JSON-regels naar stdout.
-# Commando's op stdin: "focus <appid>"
+# Commando's op stdin: "focus <appid>", plus commando's die een uitbreiding (plus\helper-plus.ps1) registreert.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -463,6 +463,17 @@ function Get-AppIcon($app, $wins) {
 
 function Send($obj) { [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress -Depth 5)); [Console]::Out.Flush() }
 
+# Uitbreidingen (bv. de Plus-editie): plus\helper-plus.ps1 wordt ge-dot-sourced als het bestaat en kan
+#  - commando's toevoegen:  $script:ExtCommands['close'] = { param($arg, $map) ... }
+#  - de app-lijst aanpassen: $script:ExtStateHooks += { param($apps, $map, $wins) @{ Apps = $apps; Map = $map } }
+$script:ExtCommands = @{}
+$script:ExtStateHooks = @()
+$extFile = Join-Path $PSScriptRoot 'plus\helper-plus.ps1'
+if (Test-Path $extFile) {
+  try { . $extFile; Send @{ type = 'error'; message = 'extension loaded' } }
+  catch { Send @{ type = 'error'; message = "extension failed: $_" } }
+}
+
 # [Console]::In.ReadLineAsync blokkeert in .NET Framework; een StreamReader op de ruwe stream niet.
 $stdin = New-Object IO.StreamReader([Console]::OpenStandardInput(), [Text.Encoding]::UTF8)
 $readTask = $stdin.ReadLineAsync()
@@ -491,6 +502,10 @@ while ($true) {
           try { Start-Process "shell:AppsFolder\$id" } catch { }
         }
         $lastSig = ''   # direct nieuwe status sturen
+      } elseif ($line -match '^(\S+)\s*(.*)$' -and $script:ExtCommands.ContainsKey($Matches[1])) {
+        $cmd = $Matches[1]; $arg = $Matches[2]
+        try { & $script:ExtCommands[$cmd] $arg $lastMap } catch { Send @{ type = 'error'; message = "ext ${cmd}: $_" } }
+        $lastSig = ''
       }
     }
 
@@ -512,6 +527,10 @@ while ($true) {
       $fb = Get-Fallback $wins
       $apps = @($fb.Apps)
       $map = $fb.Map
+    }
+    foreach ($h in $script:ExtStateHooks) {
+      try { $r = & $h $apps $map $wins; if ($r) { $apps = @($r.Apps); $map = $r.Map } }
+      catch { Send @{ type = 'error'; message = "ext state: $_" } }
     }
     if ($mode -ne $script:mode) { Send @{ type = 'error'; message = "mode $mode ($($apps.Count) apps)" }; $script:mode = $mode }
     $lastMap = $map

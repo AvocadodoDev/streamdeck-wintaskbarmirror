@@ -18,6 +18,16 @@ const ACTION = "eu.avocadodo.openapps.slot";
 let EMPTY = "data:image/svg+xml;charset=utf8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="#15161c"/></svg>');
 
+// Uitbreidingen (bv. de Plus-editie): bin/plus/index.js exporteert optioneel een functie die deze api krijgt.
+// Hooks: keyDown/keyUp (return true = standaardgedrag overslaan), helperMessage (onbekende helper-berichten),
+// apps (krijgt de app-lijst, mag een aangepaste lijst teruggeven).
+const hooks = { keyDown: [], keyUp: [], helperMessage: [], apps: [] };
+function runHooks(name, ...a) {
+  let handled = false;
+  for (const fn of hooks[name]) { try { if (fn(...a) === true) handled = true; } catch (e) { log(`ext ${name}: ${e.message}`); } }
+  return handled;
+}
+
 // context -> { slot, row, col, lastImg, appId }
 const keys = new Map();
 let apps = [];
@@ -67,7 +77,10 @@ ws.onmessage = (ev) => {
     if (k) { const s = parseInt(m.payload.settings?.slot, 10); k.slot = Number.isFinite(s) ? s : undefined; k.lastImg = null; render(); }
   } else if (m.event === "keyDown") {
     const k = keys.get(m.context);
+    if (runHooks("keyDown", m, k)) return;
     if (k && k.appId) helperSend(`focus ${k.appId}`);
+  } else if (m.event === "keyUp") {
+    runHooks("keyUp", m, keys.get(m.context));
   }
 };
 
@@ -86,8 +99,14 @@ function startHelper() {
       if (!line) continue;
       try {
         const m = JSON.parse(line);
-        if (m.type === "state") { apps = m.apps || []; if (m.empty) EMPTY = m.empty; render(); }
+        if (m.type === "state") {
+          apps = m.apps || [];
+          for (const fn of hooks.apps) { try { apps = fn(apps) ?? apps; } catch (e) { log(`ext apps: ${e.message}`); } }
+          if (m.empty) EMPTY = m.empty;
+          render();
+        }
         else if (m.type === "error") log("helper: " + m.message);
+        else runHooks("helperMessage", m);
       } catch (e) { log("bad line: " + line.slice(0, 200)); }
     }
   });
@@ -95,4 +114,17 @@ function startHelper() {
   helper.on("exit", (code) => { log("helper exit " + code); helper = null; setTimeout(startHelper, 3000); });
 }
 function helperSend(s) { if (helper) helper.stdin.write(s + "\n"); }
+
+// Optionele uitbreiding laden; ontbreekt de map, dan draait gewoon de gratis versie.
+const EXT = path.join(__dirname, "plus", "index.js");
+if (fs.existsSync(EXT)) {
+  try {
+    require(EXT)({
+      on: (name, fn) => { if (!hooks[name]) throw new Error(`unknown hook ${name}`); hooks[name].push(fn); },
+      send, helperSend, log, render,
+      keys, getApps: () => apps,
+    });
+    log("extension loaded");
+  } catch (e) { log("extension failed: " + e.message); }
+}
 startHelper();
