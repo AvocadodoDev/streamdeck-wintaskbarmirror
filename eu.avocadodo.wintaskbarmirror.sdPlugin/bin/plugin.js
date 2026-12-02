@@ -23,19 +23,23 @@ const log = (m) => { try { fs.appendFileSync(LOG, `${new Date().toISOString()} $
 const PLUGIN = path.basename(path.resolve(__dirname, "..")).replace(/\.sdPlugin$/i, "");
 const ACTIONS = { [`${PLUGIN}.slot`]: "slot", [`${PLUGIN}.cycle`]: "cycle" };
 // ---------- Thema's ----------
-// Basis = Avocado (groen- en bruintinten, past bij het icoon). De gratis editie heeft alleen dit thema.
-// De Plus-editie levert extra thema's mee in themes\*.json (alleen lezen, past bij DRM); die worden over
-// Avocado heen gelegd, dus een thema noemt alleen wat anders is. Gekozen via global setting "theme".
+// Basis = Avocado: rustige, donkere neutrale tegels; groen en bruin alleen in de accenten (actieve streep,
+// desktopcijfer, aandacht). De gratis editie heeft alleen dit thema. De Plus-editie levert extra thema's mee in
+// themes\*.json (alleen lezen, past bij DRM); die worden over Avocado heen gelegd, dus een thema noemt alleen
+// wat anders is. Gekozen via global setting "theme".
 const BASE_THEME = {
-  id: "avocado", name: "Avocado", background: "#141a0e", tile: ["#4a6b2a", "#2f4a1e"], tileBorder: "#5c7f36",
-  inactiveBar: "#8fae5c", empty: "#3e5a26", activeFrame: "#dceba0", activeBar: "#dceba0", attention: "#c0814a", pinned: "#b7d46a",
-  dimOpacity: 0.45, arrow: "#dceba0", desktopTile: "#3b5a24", desktopActive: "#dceba0", desktopNumber: "#eef5d6",
-  desktopNumberActive: "#dceba0", desktopLabel: "#b7d46a", desktopGone: "#55683f", flashOk: "#b7d46a", flashClose: "#a9693f",
+  id: "avocado", name: "Avocado", background: "#141612", tile: ["#2a2d26", "#1f221c"], tileBorder: "#3a4033",
+  inactiveBar: "#8a9478", empty: "#3a4033", activeFrame: "#b7d46a", activeBar: "#b7d46a", attention: "#c0814a", pinned: "#dceba0",
+  dimOpacity: 0.45, arrow: "#dceba0", desktopTile: "#262a22", desktopActive: "#b7d46a", desktopNumber: "#eef2e4",
+  desktopNumberActive: "#b7d46a", desktopLabel: "#9aa58a", desktopGone: "#4c5244", flashOk: "#b7d46a", flashClose: "#a9693f",
 };
+// Oude of andere thema-namen die nog in opgeslagen instellingen kunnen staan.
+const THEME_ALIAS = { greenbrown: "avocado", "green-brown": "avocado", cyanpurple: "purplecyan", cyanmagenta: "purplecyan" };
 const THEMES = {};
 try {
   const dir = path.join(__dirname, "..", "themes");
-  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+  // De gratis editie heeft geen themes-map: dan alleen Avocado, zonder foutmelding in de log.
+  for (const f of (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith(".json")).sort()) {
     try { const t = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")); const id = t.id || f.replace(/\.json$/, ""); THEMES[id] = { ...BASE_THEME, ...t, id }; }
     catch (e) { log(`theme ${f}: ${e.message}`); }
   }
@@ -254,7 +258,7 @@ function render() {
 
 // Thema toepassen: eigen beelden (pijlen, leeg, animaties), de helper (app-knoppen) en uitbreidingen hertekenen.
 function applyTheme(id, force) {
-  const t = THEMES[id] || THEMES.avocado;
+  const t = THEMES[id] || THEMES[THEME_ALIAS[String(id).toLowerCase()]] || THEMES.avocado;
   if (t === THEME && !force) return;
   THEME = t;
   themeImages();

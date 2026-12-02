@@ -1,19 +1,19 @@
-🪟 Win Taskbar Mirror puts your Windows taskbar on your Stream Deck. Every running app gets its own key with its real icon, in the same order as on your taskbar.
+## 👋 Introduction
+I've used a Stream Deck every day for five years, at work and at home, and I'm always tweaking my setup. One thing kept bugging me: switching apps. Hunting for the right icon on the taskbar, or pressing Alt+Tab five times until I finally land on the right window.
 
-🥑 A fresh avocado look: the active app gets a light green frame, so you always see where you are. An app that wants your attention (like a new chat message) lights up warm brown, just like on the taskbar.
+## 🪟 What I've built
+Win Taskbar Mirror puts your Windows taskbar on your Stream Deck: every open app gets its own key, with its real icon, in the same order as your taskbar. Press a key and that app jumps to the front. Press again to cycle through its windows.
 
-🎛️ Actions:
+## 🎯 Use cases & actions
+- Running everything full screen. I don't need the taskbar anymore, so I stay focused and can still jump to any app in one press.
+- Not missing messages. When Teams (or any app) flashes on the taskbar, its key lights up too.
+- Seeing at a glance where I am. The active app has a light green frame.
 
-- 🔲 Open app slot: shows the Nth running app. Press to bring it to the front, press again to cycle through its windows. Leave the slot empty to fill the keys by position, or set a fixed slot number.
+Two actions: Open app slot (your 1st, 2nd, 3rd... open app) and Next / previous app (steps through your taskbar, also in multi-actions). Keys update live, also with an auto-hide taskbar, and each press gives a small sound you can change or turn off.
 
-- ◀️▶️ Next / previous app: steps to the next or previous app on the taskbar, starting from the active app. Also works in multi-actions.
+## 💬 Feedback
+I use this myself every day, so it keeps getting better. Ideas or bugs? Open an issue on GitHub, I read them all.
 
-🔊 Every press gives a little flash and a soft sound (Pop, Chime or Tick, or turn it off), so you know it worked.
-
-⚡ It follows your taskbar live: open, close or reorder apps and the keys update by themselves. 🎨 Browser profiles and apps with their own window icon show that icon. 🙈 It also works when your taskbar is set to auto-hide.
-
-✅ Requirements: Windows 10 or 11, Stream Deck 7.1 or later. No extra software needed.
-
-💚 Open source (MIT): https://github.com/AvocadodoDev/streamdeck-wintaskbarmirror
-
-➕ Want virtual desktops, Alt+Tab on a key and 6 more themes? Check out Win Taskbar Mirror Plus.
+## 🛟 Support
+Windows 10/11, Stream Deck 7.1 or later. Free and open source (MIT): https://github.com/AvocadodoDev/streamdeck-wintaskbarmirror
+Want virtual desktops, Alt+Tab on a key and more themes? Have a look at Win Taskbar Mirror Plus.
