@@ -230,29 +230,68 @@ public static class OA {
   }
 
   // Knopbeeld 288x288 in "taakbalk"-stijl: grijs vlak (duidelijk anders dan de zwarte rij erboven),
-  // indicatorstreepje onderaan zoals de Windows-taakbalk. active = zelfde grijze tegel, alleen een breed wit streepje.
+  // indicatorstreepje onderaan zoals de Windows-taakbalk. active = zelfde grijze tegel, alleen een breed avocadogroen streepje (#B7D46A).
   // icon == null && empty = leeg slot: alleen een donker streepje op de zwarte achtergrond.
   const int S = 288;
-  static Bitmap Base(bool active, bool empty) {
+
+  // ---------- Thema ----------
+  // Kleuren van het actieve thema (zie themes\*.json). Standaard = Classic.
+  public static Color Bg = Color.FromArgb(255, 0x15, 0x16, 0x1c);
+  public static Color TileTop = Color.FromArgb(255, 0x32, 0x34, 0x40), TileBottom = Color.FromArgb(255, 0x25, 0x27, 0x30);
+  public static Color TileBorder = Color.FromArgb(255, 0x3f, 0x42, 0x50);
+  public static Color InactiveBar = Color.FromArgb(255, 0xa1, 0xa6, 0xb8), EmptyBar = Color.FromArgb(255, 0x5c, 0x60, 0x70);
+  public static Color ActiveFrame = Color.FromArgb(255, 0xFF, 0xD5, 0x4A), ActiveBar = Color.FromArgb(255, 0xFF, 0xD5, 0x4A);
+  public static Color Attention = Color.FromArgb(255, 0xFF, 0x98, 0x1F), Pinned = Color.FromArgb(255, 0x00, 0xBC, 0xD4);
+  public static float DimOpacity = 0.45f;
+
+  public static Color Hex(string s, Color def) {
+    try { s = (s ?? "").Trim().TrimStart('#'); if (s.Length == 6) return Color.FromArgb(255, Convert.ToInt32(s.Substring(0, 2), 16), Convert.ToInt32(s.Substring(2, 2), 16), Convert.ToInt32(s.Substring(4, 2), 16)); } catch { }
+    return def;
+  }
+  // Lege of ongeldige waarden laten de huidige kleur staan.
+  public static void SetTheme(string bg, string tileTop, string tileBottom, string tileBorder, string inactiveBar, string emptyBar,
+                              string activeFrame, string activeBar, string attention, string pinned, double dimOpacity) {
+    Bg = Hex(bg, Bg); TileTop = Hex(tileTop, TileTop); TileBottom = Hex(tileBottom, TileBottom); TileBorder = Hex(tileBorder, TileBorder);
+    InactiveBar = Hex(inactiveBar, InactiveBar); EmptyBar = Hex(emptyBar, EmptyBar);
+    ActiveFrame = Hex(activeFrame, ActiveFrame); ActiveBar = Hex(activeBar, ActiveBar); Attention = Hex(attention, Attention); Pinned = Hex(pinned, Pinned);
+    if (dimOpacity > 0 && dimOpacity <= 1) DimOpacity = (float)dimOpacity;
+  }
+
+  // st: 0 = normaal, 1 = actief (omlijnd + brede streep in de actief-kleur), 2 = vraagt aandacht (bv. Teams-melding), 3 = vastgezet.
+  static Bitmap Base(bool active, bool empty) { return Base(active ? 1 : 0, empty); }
+  static Bitmap Base(int st, bool empty) {
+    bool active = st == 1, attn = st == 2, pinned = st == 3;
+    var frame = active ? ActiveFrame : attn ? Attention : Pinned;
     var bmp = new Bitmap(S, S, PixelFormat.Format32bppArgb);
     var g = Graphics.FromImage(bmp);
     g.SmoothingMode = SmoothingMode.AntiAlias;
     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
     g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-    g.Clear(Color.FromArgb(255, 0x15, 0x16, 0x1c));
+    g.Clear(Bg);
     var rect = new RectangleF(6, 6, S - 12, S - 12);
     using (var path = Round(rect, 40)) {
       if (empty && !active) {
-        // leeg slot: alleen het streepje op de zwarte achtergrond
+        // leeg slot: alleen het streepje op de achtergrond
       } else {
-        using (var br = new LinearGradientBrush(new PointF(0, 0), new PointF(0, S), Color.FromArgb(255, 0x32, 0x34, 0x40), Color.FromArgb(255, 0x25, 0x27, 0x30)))
-        using (var pen = new Pen(Color.FromArgb(255, 0x3f, 0x42, 0x50), 4)) { g.FillPath(br, path); g.DrawPath(pen, path); }
+        using (var br = new LinearGradientBrush(new PointF(0, 0), new PointF(0, S), TileTop, TileBottom))
+        using (var pen = new Pen(TileBorder, 4)) { g.FillPath(br, path); g.DrawPath(pen, path); }
+        if (active || attn) {
+          using (var inner = Round(new RectangleF(10, 10, S - 20, S - 20), 36))
+          using (var pen = new Pen(frame, 9)) g.DrawPath(pen, inner);
+          if (attn) using (var glow = new SolidBrush(Color.FromArgb(40, frame))) g.FillPath(glow, path);
+        }
+        if (pinned) {
+          using (var outer = Round(new RectangleF(8, 8, S - 16, S - 16), 38))
+          using (var pen = new Pen(Color.FromArgb(180, Pinned), 5)) { pen.DashStyle = DashStyle.Dash; g.DrawPath(pen, outer); }
+          using (var inner = Round(new RectangleF(14, 14, S - 28, S - 28), 34))
+          using (var pen = new Pen(Color.FromArgb(120, Pinned), 3)) g.DrawPath(pen, inner);
+        }
       }
     }
     // Indicator onderaan
-    int w = active ? 104 : 44, h = active ? 14 : 10;
+    int w = active || attn ? 104 : pinned ? 80 : 44, h = active || attn ? 14 : pinned ? 12 : 10;
     if (w > 0) using (var pill = Round(new RectangleF((S - w) / 2f, S - 38, w, h), h / 2f))
-      using (var br = new SolidBrush(active ? Color.White : empty ? Color.FromArgb(255, 0x5c, 0x60, 0x70) : Color.FromArgb(255, 0xa1, 0xa6, 0xb8))) g.FillPath(br, pill);
+      using (var br = new SolidBrush(active ? ActiveBar : attn ? Attention : pinned ? Pinned : empty ? EmptyBar : InactiveBar)) g.FillPath(br, pill);
     g.Dispose();
     return bmp;
   }
@@ -263,8 +302,30 @@ public static class OA {
 
   public static string RenderEmpty() { using (var b = Base(false, true)) return Png(b); }
 
-  public static string Render(Bitmap icon, bool active, string label) {
-    using (var bmp = Base(active, false)) {
+  public static string Dim(string dataUri) {
+    var b64 = dataUri.Substring(dataUri.IndexOf(",") + 1);
+    using (var ms = new MemoryStream(Convert.FromBase64String(b64)))
+    using (var src = new Bitmap(ms))
+    using (var bmp = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(bmp)) {
+      var cm = new ColorMatrix(new float[][] {
+        new float[] { 0.33f, 0.33f, 0.33f, 0, 0 },
+        new float[] { 0.34f, 0.34f, 0.34f, 0, 0 },
+        new float[] { 0.33f, 0.33f, 0.33f, 0, 0 },
+        new float[] { 0, 0, 0, DimOpacity, 0 },
+        new float[] { 0, 0, 0, 0, 1 }
+      });
+      using (var ia = new ImageAttributes()) {
+        ia.SetColorMatrix(cm);
+        g.DrawImage(src, new Rectangle(0, 0, src.Width, src.Height), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, ia);
+      }
+      using (var ms2 = new MemoryStream()) { bmp.Save(ms2, ImageFormat.Png); return "data:image/png;base64," + Convert.ToBase64String(ms2.ToArray()); }
+    }
+  }
+
+  public static string Render(Bitmap icon, bool active, string label) { return Render(icon, active ? 1 : 0, label); }
+  public static string Render(Bitmap icon, int st, string label) {
+    using (var bmp = Base(st, false)) {
       using (var g = Graphics.FromImage(bmp)) {
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -274,6 +335,56 @@ public static class OA {
       return Png(bmp);
     }
   }
+}
+
+// Vensters die aandacht vragen (knipperende taakbalkknop, bv. een Teams-melding), via de shell hook.
+// Blijft staan tot het venster actief wordt of sluit, net als de oranje knop op de taakbalk.
+public static class OAFlash {
+  delegate IntPtr WndProcD(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct WNDCLASS { public uint style; public WndProcD proc; public int cls, wnd; public IntPtr inst, icon, cursor, bg; public string menu, name; }
+  [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr h; public uint m; public IntPtr w, l; public uint t; public int x, y; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref WNDCLASS c);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr p);
+  [DllImport("user32.dll")] static extern IntPtr DefWindowProcW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessageW(string s);
+  [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetMessageW(out MSG m, IntPtr h, uint a, uint b);
+  [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
+  [DllImport("user32.dll")] static extern IntPtr DispatchMessageW(ref MSG m);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string n);
+  static WndProcD keep;
+  static uint shellMsg;
+  static readonly Dictionary<IntPtr, bool> flashing = new Dictionary<IntPtr, bool>();
+  static bool started;
+  public static void Start() {
+    if (started) return; started = true;
+    var t = new System.Threading.Thread(() => {
+      try {
+        keep = Proc;
+        var wc = new WNDCLASS { proc = keep, inst = GetModuleHandleW(null), name = "OAFlashHook" };
+        RegisterClassW(ref wc);
+        var h = CreateWindowExW(0, "OAFlashHook", "", 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, wc.inst, IntPtr.Zero);
+        shellMsg = RegisterWindowMessageW("SHELLHOOK");
+        RegisterShellHookWindow(h);
+        MSG m;
+        while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref m); DispatchMessageW(ref m); }
+      } catch { }
+    });
+    t.IsBackground = true; t.Start();
+  }
+  static IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l) {
+    if (shellMsg != 0 && m == shellMsg) {
+      int code = w.ToInt32();
+      lock (flashing) {
+        if (code == 0x8006) flashing[l] = true;                                      // HSHELL_FLASH
+        else if (code == 4 || code == 0x8004 || code == 2) flashing.Remove(l);       // geactiveerd / gesloten
+      }
+    }
+    return DefWindowProcW(h, m, w, l);
+  }
+  public static bool IsFlashing(IntPtr h) { lock (flashing) return flashing.ContainsKey(h); }
+  public static void Clear(IntPtr h) { lock (flashing) flashing.Remove(h); }
 }
 '@
 
@@ -448,7 +559,7 @@ function Get-AppIcon($app, $wins) {
   if (-not $bmp) { $p = Resolve-AppIdPath $app.Id; if ($p) { $bmp = [OA]::ShellIcon($p, 256) } }
   if (-not $bmp -and $wins -and $wins[0].Exe) { $bmp = [OA]::ShellIcon($wins[0].Exe, 256) }
   $label = ''   # alleen icoon, geen tekst
-  $entry = @{ normal = [OA]::Render($bmp, $false, $label); active = [OA]::Render($bmp, $true, $label) }
+  $entry = @{ normal = [OA]::Render($bmp, 0, $label); active = [OA]::Render($bmp, 1, $label); attn = [OA]::Render($bmp, 2, $label); pinned = [OA]::Render($bmp, 3, $label) }
   if ($bmp) { $bmp.Dispose() }
   if ($noCache) { $script:needRetry = $true } else { $iconCache[$app.Id] = $entry }
   $entry
@@ -463,6 +574,7 @@ function Send($obj) { [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress 
 $script:ExtCommands = @{}
 $script:ExtStateHooks = @()
 $script:ExtIconHooks = @()
+$script:ExtThemeHooks = @()   # { param($theme) ... } na een themawissel (bv. eigen knopbeelden opnieuw tekenen)
 $extFile = Join-Path $PSScriptRoot 'plus\helper-plus.ps1'
 if (Test-Path $extFile) {
   try { . $extFile; Send @{ type = 'error'; message = 'extension loaded' } }
@@ -475,6 +587,7 @@ $readTask = $stdin.ReadLineAsync()
 $lastSig = ''
 $script:emptyRuns = 0
 $script:emptyImg = [OA]::RenderEmpty()
+try { [OAFlash]::Start() } catch { Send @{ type = 'error'; message = "flash hook: $_" } }
 $lastMap = $null
 $script:mru = @()   # app-id's, laatst actief eerst (voor de actie "Recent app")
 $tick = 0
@@ -498,6 +611,27 @@ while ($true) {
           try { Start-Process "shell:AppsFolder\$id" } catch { }
         }
         $lastSig = ''   # direct nieuwe status sturen
+      } elseif ($line -match '^sound (\w+)$') {
+        # "sound <naam>": sounds\<naam>.wav afspelen (asynchroon, eenmalig geladen)
+        $f = Join-Path $PSScriptRoot "..\sounds\$($Matches[1]).wav"
+        if (Test-Path $f) {
+          if (-not $script:players) { $script:players = @{} }
+          if (-not $script:players[$f]) { $p = New-Object System.Media.SoundPlayer $f; $p.Load(); $script:players[$f] = $p }
+          $script:players[$f].Play()
+        }
+      } elseif ($line -match '^theme (\{.*\})$') {
+        # "theme <json>": kleuren van het gekozen thema (de plugin leest themes\*.json); alle knopbeelden opnieuw tekenen.
+        try {
+          $t = $Matches[1] | ConvertFrom-Json
+          $tile = @($t.tile)
+          [OA]::SetTheme([string]$t.background, [string]$tile[0], [string]$tile[-1], [string]$t.tileBorder, [string]$t.inactiveBar, [string]$t.empty,
+                         [string]$t.activeFrame, [string]$t.activeBar, [string]$t.attention, [string]$t.pinned, [double]$(if ($t.dimOpacity) { $t.dimOpacity } else { 0 }))
+          $iconCache.Clear()
+          $script:emptyImg = [OA]::RenderEmpty()
+          foreach ($h in $script:ExtThemeHooks) { try { & $h $t } catch { Send @{ type = 'error'; message = "ext theme: $_" } } }
+          Send @{ type = 'error'; message = "theme $($t.id)" }   # komt in plugin.log
+        } catch { Send @{ type = 'error'; message = "theme: $_" } }
+        $lastSig = ''
       } elseif ($line -match '^(\S+)\s*(.*)$' -and $script:ExtCommands.ContainsKey($Matches[1])) {
         $cmd = $Matches[1]; $arg = $Matches[2]
         try { & $script:ExtCommands[$cmd] $arg $lastMap } catch { Send @{ type = 'error'; message = "ext ${cmd}: $_" } }
@@ -533,6 +667,9 @@ while ($true) {
     $fg = [OA]::Foreground()
     $active = ''
     foreach ($k in $map.Keys) { foreach ($w in $map[$k]) { if ($w.H -eq $fg) { $active = $k } } }
+    # Apps die aandacht vragen (knipperende taakbalkknop); het actieve venster vraagt nooit aandacht.
+    [OAFlash]::Clear($fg)
+    $attn = @($map.Keys | Where-Object { $k = $_; @($map[$k] | Where-Object { $_ -and [OAFlash]::IsFlashing($_.H) }).Count -gt 0 })
 
     # Laatst gebruikte apps bijhouden; apps die we nog niet actief zagen komen erachter in taakbalkvolgorde.
     $ids = @($apps | ForEach-Object Id)
@@ -540,11 +677,11 @@ while ($true) {
     $script:mru = @($script:mru | Where-Object { $ids -contains $_ })
     $recentIds = @($script:mru | Where-Object { $_ -ne $active }) + @($ids | Where-Object { $_ -ne $active -and $script:mru -notcontains $_ })
 
-    $sig = ($ids -join '|') + '#' + $active + '#' + ($recentIds -join '|')
+    $sig = ($ids -join '|') + '#' + $active + '#' + ($recentIds -join '|') + '#' + ($attn -join '|')
     if ($sig -ne $lastSig) {
       $out = foreach ($a in $apps) {
         $ic = Get-AppIcon $a @($map[$a.Id])
-        @{ id = $a.Id; name = $a.Name; n = @($map[$a.Id]).Count; img = $(if ($a.Id -eq $active) { $ic.active } else { $ic.normal }) }
+        @{ id = $a.Id; name = $a.Name; n = @($map[$a.Id]).Count; img = $(if ($a.Id -eq $active) { $ic.active } elseif ($attn -contains $a.Id) { $ic.attn } else { $ic.normal }) }
       }
       Send @{ type = 'state'; active = $active; empty = $script:emptyImg; apps = @($out); recent = @($recentIds) }
       $lastSig = $sig

@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <style>
   body { font-family: "Segoe UI", sans-serif; font-size: 9pt; color: #d8d8d8; background: #2d2d2d; margin: 0; padding: 8px 12px; }
-  label { display: inline-block; width: 90px; color: #969696; }
+  label { display: inline-block; width: 100px; color: #969696; }
   select { width: 120px; background: #3d3d3d; color: #d8d8d8; border: none; padding: 4px; }
   p { color: #969696; line-height: 1.4; }
 </style>
 </head>
 <body>
   <div><label for="direction">Direction</label><select id="direction"><option value="next">Next app</option><option value="previous">Previous app</option></select></div>
+  <div><label for="soundAll">Sound, all keys</label><select id="soundAll"><option value="pop">Pop</option><option value="chime">Chime</option><option value="tick">Tick</option><option value="off">Off</option></select></div>
+  <div><label for="sound">Sound, this key</label><select id="sound"><option value="same">Same as all keys</option><option value="pop">Pop</option><option value="chime">Chime</option><option value="tick">Tick</option><option value="off">Off</option></select></div>
   <p>Switches to the next or previous app on the taskbar, starting from the active app.</p>
 <script>
   let ws, uuid;
@@ -26,5 +28,6 @@
     });
   }
 </script>
+<script src="sound.js"></script>
 </body>
 </html>

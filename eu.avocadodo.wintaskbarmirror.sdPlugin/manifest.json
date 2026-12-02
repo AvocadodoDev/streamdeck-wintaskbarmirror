@@ -1,6 +1,6 @@
 {
   "Name": "Win Taskbar Mirror",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "Author": "Thomas de Haar",
   "Description": "Mirrors your Windows taskbar on Stream Deck: every running app gets a key with its own icon, in taskbar order. Press a key to switch to that app; the active app is highlighted.",
   "UUID": "eu.avocadodo.wintaskbarmirror",
@@ -8,7 +8,7 @@
   "Category": "Win Taskbar Mirror",
   "CategoryIcon": "imgs/category",
   "CodePath": "bin/plugin.js",
-  "SDKVersion": 2,
+  "SDKVersion": 3,
   "Software": {
     "MinimumVersion": "7.1"
   },

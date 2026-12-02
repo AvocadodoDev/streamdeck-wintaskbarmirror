@@ -4,13 +4,16 @@
 <meta charset="utf-8">
 <style>
   body { font-family: "Segoe UI", sans-serif; font-size: 9pt; color: #d8d8d8; background: #2d2d2d; margin: 0; padding: 8px 12px; }
-  label { display: inline-block; width: 90px; color: #969696; }
+  label { display: inline-block; width: 100px; color: #969696; }
   input { width: 60px; background: #3d3d3d; color: #d8d8d8; border: none; padding: 4px; }
   p { color: #969696; line-height: 1.4; }
+  select { width: 120px; background: #3d3d3d; color: #d8d8d8; border: none; padding: 4px; }
 </style>
 </head>
 <body>
   <div><label for="slot">Slot</label><input id="slot" type="number" min="1" max="32" placeholder="auto"></div>
+  <div><label for="soundAll">Sound, all keys</label><select id="soundAll"><option value="pop">Pop</option><option value="chime">Chime</option><option value="tick">Tick</option><option value="off">Off</option></select></div>
+  <div><label for="sound">Sound, this key</label><select id="sound"><option value="same">Same as all keys</option><option value="pop">Pop</option><option value="chime">Chime</option><option value="tick">Tick</option><option value="off">Off</option></select></div>
   <p>Slot 1 shows the first running app on the taskbar, slot 2 the second, and so on. Leave empty to order by key position.</p>
 <script>
   let ws, uuid;
@@ -26,5 +29,6 @@
     });
   }
 </script>
+<script src="sound.js"></script>
 </body>
 </html>
