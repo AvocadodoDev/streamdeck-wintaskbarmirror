@@ -388,6 +388,9 @@ public static class OAFlash {
 }
 '@
 
+# No cmdlets in anything the main loop runs on every pass (foreach, ::new() and .NET calls instead of Where-Object,
+# New-Object, Join-Path, Start-Sleep ...). Where PowerShell module logging is on by policy, each cmdlet call is an
+# event 4103, and at 2.5 passes a second that was over 60 events a second. It also costs less CPU.
 $UIA = [System.Windows.Automation.AutomationElement]
 $condTray = New-Object System.Windows.Automation.PropertyCondition($UIA::ClassNameProperty, 'Shell_TrayWnd')
 $condBtn = New-Object System.Windows.Automation.PropertyCondition($UIA::ClassNameProperty, 'Taskbar.TaskListButtonAutomationPeer')
@@ -397,7 +400,7 @@ function Get-TaskbarApps {
   if (-not $script:tray) { $script:tray = $UIA::RootElement.FindFirst('Children', $condTray) }
   if (-not $script:tray) { return @() }   # taakbalk (explorer) even weg
   try { $btns = $script:tray.FindAll('Descendants', $condBtn) } catch { $script:tray = $null; return @() }
-  $script:allIds = New-Object System.Collections.ArrayList
+  $script:allIds = [System.Collections.ArrayList]::new()
   foreach ($b in $btns) {
     $c = $b.Current
     [void]$script:allIds.Add(($c.AutomationId -replace '^Appid:\s*', ''))
@@ -418,7 +421,7 @@ $KnownFolders = @{
   '{3EB685DB-65F9-4CF6-A03A-E3EF65729F3D}' = $env:APPDATA
 }
 function Resolve-AppIdPath([string]$id) {
-  if ($id -match '^(\{[0-9A-Fa-f-]+\})\\(.+)$' -and $KnownFolders[$Matches[1].ToUpper()]) { return Join-Path $KnownFolders[$Matches[1].ToUpper()] $Matches[2] }
+  if ($id -match '^(\{[0-9A-Fa-f-]+\})\\(.+)$' -and $KnownFolders[$Matches[1].ToUpper()]) { return $KnownFolders[$Matches[1].ToUpper()] + '\' + $Matches[2] }
   if ($id -match '^[A-Za-z]:\\.+\.exe$') { return $id }
   return $null
 }
@@ -441,7 +444,7 @@ $script:mode = ''
 $script:startCache = @{}
 
 function Save-Order($ids) {
-  $ids = @($ids | Where-Object { $_ })
+  $ids = @(foreach ($i in $ids) { if ($i) { $i } })
   if (-not $ids.Count -or (($ids -join "`n") -eq ($script:order -join "`n"))) { return }
   $script:order = $ids
   try {
@@ -462,15 +465,15 @@ function Get-StartTime([int]$procId) {
 }
 
 function Get-Fallback($wins) {
-  $wins = @($wins | Where-Object { $_.Class -notmatch '^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$' })
+  $wins = @(foreach ($w in $wins) { if ($w.Class -notmatch '^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$') { $w } })
   $cached = @(foreach ($id in $script:order) { [pscustomobject]@{ Id = $id; Name = ''; Count = 999; Rect = $null } })
   $cmap = Get-Mapping $cached $wins
   $used = @{}
-  $apps = New-Object System.Collections.ArrayList
+  $apps = [System.Collections.ArrayList]::new()
   $map = [ordered]@{}
   foreach ($a in $cached) {
     if ($map.Contains($a.Id)) { continue }
-    $ws = @($cmap[$a.Id] | Where-Object { $_ })
+    $ws = @(foreach ($w in $cmap[$a.Id]) { if ($w) { $w } })
     if (-not $ws.Count) { continue }
     foreach ($w in $ws) { $used[[string]$w.H] = $true }
     $map[$a.Id] = [System.Collections.ArrayList]@($ws)
@@ -481,10 +484,17 @@ function Get-Fallback($wins) {
     if ($used[[string]$w.H]) { continue }
     $key = if ($w.WinAumid) { $w.WinAumid } elseif ($w.PkgAumid) { $w.PkgAumid } else { $w.Exe }
     if (-not $key -or $map.Contains($key)) { continue }
-    if (-not $extra.Contains($key)) { $extra[$key] = New-Object System.Collections.ArrayList }
+    if (-not $extra.Contains($key)) { $extra[$key] = [System.Collections.ArrayList]::new() }
     [void]$extra[$key].Add($w)
   }
-  $keys = @($extra.Keys) | Sort-Object { Get-StartTime $extra[$_][0].Pid }
+  # Stable insertion sort on start time.
+  $keys = [System.Collections.ArrayList]::new()
+  foreach ($k in $extra.Keys) {
+    $t = Get-StartTime $extra[$k][0].Pid
+    $i = $keys.Count
+    while ($i -gt 0 -and (Get-StartTime $extra[$keys[$i - 1]][0].Pid) -gt $t) { $i-- }
+    $keys.Insert($i, $k)
+  }
   foreach ($k in $keys) {
     $ws = $extra[$k]
     $map[$k] = $ws
@@ -496,7 +506,7 @@ function Get-Fallback($wins) {
 # Koppel elk taakbalk-item aan zijn vensters (z-volgorde behouden).
 function Get-Mapping($apps, $wins) {
   $map = [ordered]@{}
-  foreach ($a in $apps) { $map[$a.Id] = New-Object System.Collections.ArrayList }
+  foreach ($a in $apps) { $map[$a.Id] = [System.Collections.ArrayList]::new() }
   $used = @{}
   foreach ($w in $wins) {
     foreach ($a in $apps) {
@@ -669,13 +679,13 @@ while ($true) {
     foreach ($k in $map.Keys) { foreach ($w in $map[$k]) { if ($w.H -eq $fg) { $active = $k } } }
     # Apps die aandacht vragen (knipperende taakbalkknop); het actieve venster vraagt nooit aandacht.
     [OAFlash]::Clear($fg)
-    $attn = @($map.Keys | Where-Object { $k = $_; @($map[$k] | Where-Object { $_ -and [OAFlash]::IsFlashing($_.H) }).Count -gt 0 })
+    $attn = @(foreach ($k in $map.Keys) { foreach ($w in $map[$k]) { if ($w -and [OAFlash]::IsFlashing($w.H)) { $k; break } } })
 
     # Laatst gebruikte apps bijhouden; apps die we nog niet actief zagen komen erachter in taakbalkvolgorde.
-    $ids = @($apps | ForEach-Object Id)
-    if ($active -and $script:mru.Count -and $script:mru[0] -eq $active) { } elseif ($active) { $script:mru = @($active) + @($script:mru | Where-Object { $_ -ne $active }) }
-    $script:mru = @($script:mru | Where-Object { $ids -contains $_ })
-    $recentIds = @($script:mru | Where-Object { $_ -ne $active }) + @($ids | Where-Object { $_ -ne $active -and $script:mru -notcontains $_ })
+    $ids = @(foreach ($a in $apps) { $a.Id })
+    if ($active -and $script:mru.Count -and $script:mru[0] -eq $active) { } elseif ($active) { $script:mru = @($active) + @(foreach ($i in $script:mru) { if ($i -ne $active) { $i } }) }
+    $script:mru = @(foreach ($i in $script:mru) { if ($ids -contains $i) { $i } })
+    $recentIds = @(foreach ($i in $script:mru) { if ($i -ne $active) { $i } }) + @(foreach ($i in $ids) { if ($i -ne $active -and $script:mru -notcontains $i) { $i } })
 
     $sig = ($ids -join '|') + '#' + $active + '#' + ($recentIds -join '|') + '#' + ($attn -join '|')
     if ($sig -ne $lastSig) {
@@ -689,5 +699,5 @@ while ($true) {
   } catch {
     Send @{ type = 'error'; message = "$_ (regel $($_.InvocationInfo.ScriptLineNumber))" }
   }
-  Start-Sleep -Milliseconds 400
+  [System.Threading.Thread]::Sleep(400)
 }
